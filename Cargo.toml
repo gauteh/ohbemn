@@ -12,12 +12,12 @@ crate-type = ["cdylib"]
 complex-bessel-rs = "1.3.0"
 ndarray = { version="0.17", features = ["blas", "approx", "rayon"]}
 # blas-src = { version = "0.10.0", default-features = false, features = ["netlib"] }
-netlib-src = { version = "0.9.0" }
-ndarray-linalg = "0.18"
+openblas-src = { version = "0.10", features = ["static"] }
+ndarray-linalg = { version = "0.18", features = ["openblas-static"] }
 num = { version = "0.4.3", features = [ "libm" ] }
 numpy = { version = "0.29.0" }
 pyo3 = { version = "0.29", features = [ "num-complex", "abi3-py39" ] }
 approx = { version = "0.5.1", features = [ "num-complex" ] }
 
 [features]
-static =  [ "netlib-src/static" ]
+static =  [ "openblas-src/static" ]
