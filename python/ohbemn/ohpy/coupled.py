@@ -25,12 +25,21 @@ Long waves only by default. With ``longwave=False`` the wavenumber is from the l
 relation and F = c cg (as in the mild-slope equation, Berkhoff 1972). This ignores the evanescent
 modes at a step in intermediate depth and has not been validated here.
 
+With ``step=True`` (implies ``longwave=False``) a shared boundary is a vertical step, and the two
+sides are joined by the junction matrix of the step (``step_reflection.junction_matrix``):
+[phi2, dphi2/dm] = M [phi1, dphi1/dm], with m pointing from side 1 into side 2. M is computed
+from the reflection and transmission coefficients of the full linear step problem, including the
+evanescent modes, at normal incidence. Side 1 is the exterior if the boundary has one. The
+unknowns on the boundary are then phi and q = F dphi/dn on side 1; side 2 follows from M. With
+M = diag(1, F1/F2) this is the same as the default coupling.
+
 Time dependence exp(-i omega t).
 """
 import numpy as np
 
 from ..ohbemn import Solver, Region, Orientation
 from . import wave
+from .step_reflection import junction_matrix, wavenumber
 
 
 def _outward(vertices, edges):
@@ -126,8 +135,10 @@ class Exterior(Subregion):
 class Problem:
     """Coupled subregions at period T. At most one of the subregions can be an ``Exterior``."""
 
-    def __init__(self, T, subregions, longwave=True, g=wave.g, mu=None):
+    def __init__(self, T, subregions, longwave=True, g=wave.g, mu=None, step=False):
         self.T, self.g, self.mu = T, g, mu
+        if step:
+            longwave = False
         self.subregions = list(subregions)
         assert sum(s.exterior for s in self.subregions) <= 1, 'only one exterior subregion'
         w = 2 * np.pi / T
@@ -135,8 +146,10 @@ class Problem:
             if longwave:
                 s.k, s.F = w / np.sqrt(g * s.depth), g * s.depth
             else:
-                c, cg, s.k = wave.wavec_interm(T, s.depth, g=g)
-                s.F = c * cg
+                # wave.wavec_interm converges slowly for kh < 0.3, so use Newton's method here
+                s.k = wavenumber(w ** 2 / g, s.depth)
+                c, kh = w / s.k, s.k * s.depth
+                s.F = c * c * 0.5 * (1 + 2 * kh / np.sinh(2 * kh))
 
         self.boundaries = []
         for s in self.subregions:
@@ -146,6 +159,25 @@ class Problem:
         self.users = [[s for s in self.subregions for c, _ in s.parts if c is b]
                       for b in self.boundaries]
         assert all(len(u) <= 2 for u in self.users), 'a boundary can be shared by two subregions'
+
+        # How each subregion sees each boundary: phi_side = t11 phi + t12 q and
+        # v_side = t21 phi + t22 q, with v along the subregion's normal (sign sg).
+        self._map = {}
+        for b, u in zip(self.boundaries, self.users):
+            for s in u:
+                sg = [g_ for c, g_ in s.parts if c is b][0]
+                self._map[(id(b), id(s))] = (1., 0., 0., sg / s.F)
+            if step and len(u) == 2:
+                s1 = u[1] if u[1].exterior else u[0]          # side 1: exterior if there is one
+                s2 = u[0] if s1 is u[1] else u[1]
+                M = junction_matrix(w, s1.depth, s2.depth, g=g)
+                # sign: +1 if the boundary normal (out of the polygon) points from side 1 into side 2
+                inside1 = (not s1.exterior) and [g_ for c, g_ in s1.parts if c is b][0] > 0
+                sb = 1. if inside1 else -1.
+                sg2 = [g_ for c, g_ in s2.parts if c is b][0]
+                F1 = s1.F
+                self._map[(id(b), id(s2))] = (M[0, 0], sb * M[0, 1] / F1,
+                                              sg2 * sb * M[1, 0], sg2 * M[1, 1] / F1)
 
         off = np.cumsum([0] + [b.N for b in self.boundaries])
         self._off = {id(b): o for b, o in zip(self.boundaries, off)}
@@ -180,8 +212,9 @@ class Problem:
             m = A.shape[0]
             for b, sg in s.parts:
                 cb = slice(col, col + b.N)
-                S[row:row + m, self._cols(b)] += B[:, cb]
-                S[row:row + m, n + self._cols(b)] -= sg / s.F * A[:, cb]
+                t11, t12, t21, t22 = self._map[(id(b), id(s))]
+                S[row:row + m, self._cols(b)] += t11 * B[:, cb] - t21 * A[:, cb]
+                S[row:row + m, n + self._cols(b)] += t12 * B[:, cb] - t22 * A[:, cb]
                 if s.exterior:  # scattered field: B (phi - phi_i) = A (v - v_i)
                     pi, vi = self._incident(kvec, b, amplitude)
                     rhs[row:row + m] += B[:, cb] @ pi - A[:, cb] @ (sg * vi)
@@ -228,8 +261,9 @@ class Solution:
                 continue
             ph, v = [], []
             for b, sg in s.parts:
-                ph.append(self.phi(b))
-                v.append(sg * self.q(b) / s.F)
+                t11, t12, t21, t22 = p._map[(id(b), id(s))]
+                ph.append(t11 * self.phi(b) + t12 * self.q(b))
+                v.append(t21 * self.phi(b) + t22 * self.q(b))
                 if s.exterior:
                     pi, vi = p._incident(self.kvec, b, self.amplitude)
                     ph[-1] = ph[-1] - pi

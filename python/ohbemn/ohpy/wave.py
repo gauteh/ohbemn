@@ -55,7 +55,8 @@ def wavec_interm(T, h, g=g, N=200, prt=False):
     """
     Phase speed intermediate waters.
 
-    Iterative calculation, N iterations (from jan-victor). Also suggested in Holthuijsen (I think).
+    Newton iterations (at most N) on k tanh(k h) = w^2 / g, started from Guo (2002). The fixed
+    point iteration used earlier converges slowly for small kh.
 
     Returns:
 
@@ -67,12 +68,18 @@ def wavec_interm(T, h, g=g, N=200, prt=False):
     T = np.atleast_1d(T)
     assert np.all(h > 0)
     w = 2 * np.pi / T
-    kd = (2 * np.pi)**2 / g / T**2
-    k = kd
+    x = w**2 / g * h * np.ones_like(T, dtype=float)
+    y = x / (1.0 - np.exp(-x**1.25))**0.4
 
     for n in range(N):
         if prt: print('.', end='', flush=True)
-        k = w**2 / g / np.tanh(k * h)
+        t = np.tanh(y)
+        dy = (y * t - x) / (t + y * (1.0 - t * t))
+        y = y - dy
+        if np.all(np.abs(dy) < 1e-14 * y):
+            break
+
+    k = y / h
 
     c = w / k
     kh = k * h
