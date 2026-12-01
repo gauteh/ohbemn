@@ -48,12 +48,12 @@ def plane(kx, ky, x, y):
 
 def dplane(kx, ky, x, y, n):
     """
-    The normal derivative of a plane wave onto an edge with normal n.
+    The derivative of a plane wave along the normal n: i (k . n) phi.
     """
 
     f = plane(kx, ky, x, y)
-    dfdx = -1j * kx * f
-    dfdy = -1j * ky  * f
+    dfdx = 1j * kx * f
+    dfdy = 1j * ky * f
     gradf = np.array([dfdx, dfdy]).T
 
     return gradf.dot(n)

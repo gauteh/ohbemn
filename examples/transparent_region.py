@@ -43,7 +43,7 @@ for i in range(region.len()):
     n = normals[i, :]
 
     phi = source.plane(kx, ky, *x)[0]
-    v = source.dplane(kx, ky, *x, -n)[0]
+    # v = source.dplane(kx, ky, *x, n)[0]
 
     bc.alpha[i] = 1.
     bc.beta[i] = 0.
@@ -113,7 +113,7 @@ for i in range(region.len()):
     n = normals[i, :]
 
     phi = source.plane(kx, ky, *x)[0]
-    v = source.dplane(kx, ky, *x, -n)[0]
+    v = source.dplane(kx, ky, *x, n)[0]
 
     bc.alpha[i] = 0.
     bc.beta[i] = 1.
