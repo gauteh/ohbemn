@@ -12,9 +12,8 @@ if hasattr(ohbemn, "__all__"):
 
 def style_plots():
     import matplotlib as mpl
-    import cmocean
     mpl.style.use('ggplot')
-    mpl.rc('image', cmap='cmo.amp')
+    mpl.rc('image', cmap='viridis')
 
     font = {'size': 8}
     mpl.rc('font', **font)

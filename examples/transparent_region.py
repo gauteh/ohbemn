@@ -161,6 +161,6 @@ ax6.set_aspect('equal')
 ax6.set_title('Entire region + transparent region')
 
 #%% Plot
-f.suptitle('Transparent region $\\Re\\{\\phi\\}$')
+f.suptitle('Transparent region $\\Re\\{\\varphi\\}$')
 f.savefig('figures/transparent.png', dpi=250)
 plt.show()
